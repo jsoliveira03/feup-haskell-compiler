@@ -289,14 +289,13 @@ parseIntegerOrParenthesizedExpr tokens = case tokens of
         maybe (Just (Var token, remaining)) (\num -> Just (IntConst num, remaining)) (readMaybe token)
 
 parseAexpParethesis :: [String] -> Maybe (Aexp, [String])
-parseAexpParethesis tokens = 
-    parseIntegerOrParenthesizedExpr tokens >>= continueParsing
-    where
-        continueParsing (expr1, "*" : moreTokens) =
-            case parseAexpParethesis moreTokens of
-                Just (expr2, remainingTokens) -> Just (AMul expr1 expr2, remainingTokens)
-                Nothing -> Nothing
-        continueParsing parsedResult = Just parsedResult
+parseAexpParethesis tokens = do
+    (expr1, restTokens) <- parseIntegerOrParenthesizedExpr tokens
+    case restTokens of
+        "*" : moreTokens -> do
+            (expr2, remainingTokens) <- parseAexpParethesis moreTokens
+            return (AMul expr1 expr2, remainingTokens)
+        _ -> return (expr1, restTokens)
 
 parseArithmeticExpressions :: [String] -> Maybe (Aexp, [String])
 parseArithmeticExpressions tokens = 
@@ -357,12 +356,15 @@ parseEqualityAndNegation inputTokens =
 parseLogicalAnd :: [String] -> Maybe (Bexp, [String])
 parseLogicalAnd tokens = 
   case parseEqualityAndNegation tokens of
-    Just (firstExpr, "and" : subsequentTokens) ->
-      case parseLogicalAnd subsequentTokens of
-        Just (secondExpr, tokensLeft) ->
-          Just (BAnd firstExpr secondExpr, tokensLeft)
-        Nothing -> Nothing
-    otherResult -> otherResult
+    Just (expr, rest) -> parseAnd expr rest
+    Nothing -> Nothing
+  where
+    parseAnd leftExpr ("and":restTokens) =
+      case parseEqualityAndNegation restTokens of
+        Just (rightExpr, remainingTokens) ->
+          parseAnd (BAnd leftExpr rightExpr) remainingTokens
+        Nothing -> Just (leftExpr, "and" : restTokens)
+    parseAnd expr tokensLeft = Just (expr, tokensLeft)
 
 incrementJust :: Num a => Maybe a -> a
 incrementJust maybeVal = case maybeVal of
@@ -400,6 +402,3 @@ main = do
   print $ testParser "if (1 == 0+1 = (2+1 == 4)) then x := 1; else x := 2;" == ("", "x=2")
   print $ testParser "x := 2; y := (x - 3)*(4 + 2*3); z := x +x*(2);" == ("", "x=2,y=-10,z=6")
   print $ testParser "i := 10; fact := 1; while (not(i == 1)) do (fact := fact * i; i := i - 1;);" == ("", "fact=3628800,i=1")
-
- 
-
