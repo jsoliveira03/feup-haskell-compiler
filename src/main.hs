@@ -33,28 +33,24 @@ boolToString :: Bool -> String
 boolToString True = "tt"
 boolToString False = "ff"
 
--- Function to convert StackValue to String
 stackValueToString :: StackValue -> String
 stackValueToString (IntVal n) = show n
 stackValueToString (BoolVal "tt") = "True"
 stackValueToString (BoolVal "ff") = "False"
 stackValueToString _ = "Unknown Value"
 
--- stack2Str function
 stack2Str :: Stack -> String
 stack2Str stack = intercalate "," $ map stackValueToString stack
 
 createEmptyState :: State
 createEmptyState = []
 
--- Helper function to convert a state pair to a string
 statePairToString :: (String, StackValue) -> String
 statePairToString (var, IntVal n) = var ++ "=" ++ show n
 statePairToString (var, BoolVal "tt") = var ++ "=True"
 statePairToString (var, BoolVal "ff") = var ++ "=False"
 statePairToString (var, val) = var ++ "=" ++ show val
 
--- state2Str function
 state2Str :: State -> String
 state2Str state = intercalate "," . map statePairToString . sortOn fst $ state
 
@@ -70,7 +66,7 @@ run (inst:restCode, stk, st) =
                 (IntVal x:IntVal y:rest) -> run (restCode, IntVal (x * y) : rest, st)
                 _ -> error "Arithmetic operation error"
             Sub    -> case stk of
-                (IntVal x:IntVal y:rest) -> run (restCode, IntVal (y - x) : rest, st)
+                (IntVal x:IntVal y:rest) -> run (restCode, IntVal (x - y) : rest, st)
                 _ -> error "Arithmetic operation error"
             Tru -> run (restCode, BoolVal "tt" : stk, st)
             Fals -> run (restCode, BoolVal "ff" : stk, st)
@@ -117,31 +113,30 @@ testAssembler code = (stack2Str stack, state2Str state)
 
 -- Part 2
 
-data Aexp = Var String         -- Variable
-          | IntConst Integer   -- Integer constant
-          | AAdd Aexp Aexp     -- Addition
-          | ASub Aexp Aexp     -- Subtraction
-          | AMul Aexp Aexp     -- Multiplication
+data Aexp = Var String        
+          | IntConst Integer   
+          | AAdd Aexp Aexp     
+          | ASub Aexp Aexp     
+          | AMul Aexp Aexp     
   deriving (Show, Eq)
 
-data Bexp = BTru             -- Boolean constant true
-          | BFals             -- Boolean constant false
-          | BEq Aexp Aexp      -- Equality
-          | BBoolEq Bexp Bexp  -- Boolean Equality
-          | BLe Aexp Aexp      -- Less than or equal to
-          | BNot Bexp          -- Logical NOT
-          | BAnd Bexp Bexp     -- Logical AND
-          | BOr Bexp Bexp      -- Logical OR
+data Bexp = BTru             
+          | BFals            
+          | BEq Aexp Aexp      
+          | BBoolEq Bexp Bexp 
+          | BLe Aexp Aexp      
+          | BNot Bexp         
+          | BAnd Bexp Bexp     
+          | BOr Bexp Bexp      
   deriving (Show, Eq)
 
-data Stm = Assign String Aexp      -- Assignment
-         | Seq [Stm]              -- Sequence of statements
-         | If Bexp Stm Stm        -- If statement
-         | While Bexp [Stm]         -- While loop
+data Stm = Assign String Aexp      
+         | Seq [Stm]              
+         | If Bexp Stm Stm        
+         | While Bexp [Stm]         
          | SBranch Bexp [Stm] [Stm] 
   deriving (Show, Eq)
 
--- Token definitions
 data Token = Keyword String | Operator String | Symbol String | Identifier String | Number String deriving Show
 
 instance Eq Token where
@@ -153,15 +148,13 @@ instance Eq Token where
 
 type Program = [Stm]
 
--- compA :: Aexp -> Code
 compA :: Aexp -> Code
 compA (Var x) = [Fetch x]
 compA (IntConst n) = [Push n]
 compA (AAdd a1 a2) = compA a1 ++ compA a2 ++ [Add]
-compA (ASub a1 a2) = compA a1 ++ compA a2 ++ [Sub]
+compA (ASub a1 a2) = compA a2 ++ compA a1 ++ [Sub]
 compA (AMul a1 a2) = compA a1 ++ compA a2 ++ [Mult]
 
--- compB :: Bexp -> Code
 compB :: Bexp -> Code
 compB BTru = [Tru]
 compB BFals = [Fals]
@@ -172,30 +165,21 @@ compB (BNot b) = compB b ++ [Neg]
 compB (BAnd b1 b2) = compB b1 ++ compB b2 ++ [And]
 
 
--- compile :: Program -> Code
-compile :: [Stm] -> Code
-compile program = 
-    let compiledCode = compile' program
-    in trace ("Compiled code: " ++ show compiledCode) compiledCode
+compile:: [Stm] -> Code
+compile[] = []
+compile(s:rest) = case s of
+    Assign x a -> compA a ++ [Store x] ++ compile rest
+    Seq ss -> compile ss ++ compile rest
+    SBranch bexp stm1 stm2  -> compB bexp ++ [Branch (compile stm1) (compile stm2)] ++ compile rest
+    If b s1 s2 -> compB b ++ [Branch (compile [s1]) (compile [s2])] ++ compile rest
+    While b s -> [Loop (compB b) (compile s)] ++ compile rest
 
-compile' :: [Stm] -> Code
-compile' [] = []
-compile' (s:rest) = case s of
-    Assign x a -> compA a ++ [Store x] ++ compile' rest
-    Seq ss -> compile' ss ++ compile' rest
-    SBranch bexp stm1 stm2  -> compB bexp ++ [Branch (compile' stm1) (compile' stm2)] ++ compile' rest
-    If b s1 s2 -> compB b ++ [Branch (compile' [s1]) (compile' [s2])] ++ compile' rest
-    While b s -> [Loop (compB b) (compile' s)] ++ compile' rest
-
--- List of keywords
 keywords :: [String]
 keywords = ["if", "then", "else", "while", "do", "not", "and"]
 
--- List of operators
 operators :: [String]
 operators = ["==", ":=", "<=", "+", "-", "*", "/", "="]
 
--- Updated lexer function to return [String]
 lexer :: String -> [String]
 lexer [] = []
 lexer str@(c:cs)
@@ -204,19 +188,16 @@ lexer str@(c:cs)
     | isDigit c = let (num, rest) = span isDigit str in num : lexer rest
     | otherwise = lexerSymbol str
 
--- Updated lexerSymbol function to return [String]
 lexerSymbol :: String -> [String]
 lexerSymbol [] = []
 lexerSymbol str = case findMatch str operators of
     Just op -> op : lexer (drop (length op) str)
     Nothing -> [head str] : lexer (tail str)
 
--- Helper function to find the longest matching operator
 findMatch :: String -> [String] -> Maybe String
 findMatch str ops = foldr (\op acc -> if op `isPrefixOf` str then Just op else acc) Nothing ops
 
 
--- Convert a Token to its string representation
 tokenToString :: Token -> String
 tokenToString (Keyword kw) = kw
 tokenToString (Operator op) = op
@@ -224,37 +205,33 @@ tokenToString (Symbol sym) = sym
 tokenToString (Identifier id) = id
 tokenToString (Number num) = num
 
--- Debugging function for the lexer
-debugLexer :: String -> [String]
-debugLexer input = let tokens = lexer input
-                   in traceShow tokens tokens
 
 parseStm :: [String] -> [Stm] -> [Stm]
 parseStm [] statements = statements
-parseStm (word:":=":tokens) statements = 
-    case elemIndex ";" (word:":=":tokens) of
-        Just idx -> case parseSumOrProdOrIntOrPar (drop 2 (take idx (word:":=":tokens))) of
-            Just (expression, []) -> parseStm (drop (idx + 1) (word:":=":tokens)) (statements ++ [Assign word expression])
-            _ -> error "Syntax Error"
-        _ -> error "Semicolon missing"
+parseStm (word:":=":rest) statements =
+    let (exprTokens, remainingTokens) = break (== ";") rest
+    in case parseArithmeticExpressions exprTokens of
+        Just (expression, []) -> parseStm remainingTokens (statements ++ [Assign word expression])
+        _ -> error "Syntax Error"
 parseStm ("(":tokens) statements = 
-    case elemIndex ")" ("(":tokens) of
-        Just idx -> parseStm (drop (idx + 1) ("(":tokens)) (statements ++ parseStm (drop 1 (take idx ("(":tokens))) [])
-        _ -> error "Parenthesis mismatch"
+    let (innerTokens, remainingTokens) = span (/= ")") tokens
+    in if null remainingTokens 
+       then error "Parenthesis mismatch"
+       else parseStm (tail remainingTokens) (statements ++ parseStm innerTokens [])
 parseStm (";":tokens) statements = parseStm tokens statements
 parseStm ("if":tokens) statements = 
     let thenIndex = incrementJust (elemIndex "then" ("if":tokens))
         elseIndex = incrementJust (elemIndex "else" ("if":tokens))
         postElseTokens = drop elseIndex ("if":tokens)
     in case extractFirstToken postElseTokens of
-        "(" -> parseStm (drop (incrementJust (elemIndex ")" postElseTokens)) postElseTokens) (statements ++ [SBranch (extractBoolExpr (parseAndandBoolEq (removeOpeningParen (drop 1 (take (thenIndex - 1) ("if":tokens)))))) (parseStm (drop thenIndex (take (elseIndex - 1) ("if":tokens))) []) (parseStm (take (incrementJust (elemIndex ")" postElseTokens)) postElseTokens) [])])
-        _ -> parseStm (drop (incrementJust (elemIndex ";" postElseTokens)) postElseTokens) (statements ++ [SBranch (extractBoolExpr (parseAndandBoolEq (removeOpeningParen (drop 1 (take (thenIndex - 1) ("if":tokens)))))) (parseStm (drop thenIndex (take (elseIndex - 1) ("if":tokens))) []) (parseStm (take (incrementJust (elemIndex ";" postElseTokens)) postElseTokens) [])])
+        "(" -> parseStm (drop (incrementJust (elemIndex ")" postElseTokens)) postElseTokens) (statements ++ [SBranch (extractBoolExpr (parseLogicalAnd (removeOpeningParen (drop 1 (take (thenIndex - 1) ("if":tokens)))))) (parseStm (drop thenIndex (take (elseIndex - 1) ("if":tokens))) []) (parseStm (take (incrementJust (elemIndex ")" postElseTokens)) postElseTokens) [])])
+        _ -> parseStm (drop (incrementJust (elemIndex ";" postElseTokens)) postElseTokens) (statements ++ [SBranch (extractBoolExpr (parseLogicalAnd (removeOpeningParen (drop 1 (take (thenIndex - 1) ("if":tokens)))))) (parseStm (drop thenIndex (take (elseIndex - 1) ("if":tokens))) []) (parseStm (take (incrementJust (elemIndex ";" postElseTokens)) postElseTokens) [])])
 parseStm ("while":tokens) statements = 
     let doIndex = incrementJust (elemIndex "do" ("while":tokens))
         postDoTokens = drop doIndex ("while":tokens)
     in case extractFirstToken postDoTokens of
-        "(" -> parseStm (drop (incrementJust (elemIndex ")" postDoTokens)) postDoTokens) (statements ++ [While (extractBoolExpr (parseAndandBoolEq (removeOpeningParen (drop 1 (take (doIndex - 1) ("while":tokens)))))) (parseStm (take (incrementJust (elemIndex ")" postDoTokens)) postDoTokens) [])])
-        _ -> parseStm (drop (incrementJust (elemIndex ";" postDoTokens)) postDoTokens) (statements ++ [While (extractBoolExpr (parseAndandBoolEq (removeOpeningParen (drop 1 (take (doIndex - 1) ("while":tokens)))))) (parseStm (take (incrementJust (elemIndex ";" postDoTokens)) postDoTokens) [])])
+        "(" -> parseStm (drop (incrementJust (elemIndex ")" postDoTokens)) postDoTokens) (statements ++ [While (extractBoolExpr (parseLogicalAnd (removeOpeningParen (drop 1 (take (doIndex - 1) ("while":tokens)))))) (parseStm (take (incrementJust (elemIndex ")" postDoTokens)) postDoTokens) [])])
+        _ -> parseStm (drop (incrementJust (elemIndex ";" postDoTokens)) postDoTokens) (statements ++ [While (extractBoolExpr (parseLogicalAnd (removeOpeningParen (drop 1 (take (doIndex - 1) ("while":tokens)))))) (parseStm (take (incrementJust (elemIndex ";" postDoTokens)) postDoTokens) [])])
 
 extractBoolExpr :: Maybe (Bexp, [String]) -> Bexp
 extractBoolExpr maybeVal = case maybeVal of
@@ -274,116 +251,114 @@ extractFirstToken tokens = case tokens of
     [] -> error "Empty list, no first element"
     (firstToken:_) -> firstToken
 
-parseInt :: [String] -> Maybe (Aexp, [String])
-parseInt tokens@(firstToken:remainingTokens) = 
+parseIntegerConstant :: [String] -> Maybe (Aexp, [String])
+parseIntegerConstant tokens@(firstToken:remainingTokens) = 
     let parsedNumber = readMaybe firstToken :: Maybe Integer
     in fmap (\num -> (IntConst num, remainingTokens)) parsedNumber
-parseInt _ = Nothing
+parseIntegerConstant _ = Nothing
 
-parseProdOrInt :: [String] -> Maybe (Aexp, [String])
-parseProdOrInt tokens = 
-    parseInt tokens >>= \parsedInt ->
+parseMultiplyOrInteger :: [String] -> Maybe (Aexp, [String])
+parseMultiplyOrInteger tokens = 
+    parseIntegerConstant tokens >>= \parsedInt ->
         case parsedInt of
             (expr1, "*" : moreTokens) ->
-                parseProdOrInt moreTokens >>= \parsedProd ->
+                parseMultiplyOrInteger moreTokens >>= \parsedProd ->
                     case parsedProd of
                         (expr2, remainingTokens) -> Just (AMul expr1 expr2, remainingTokens)
             _ -> Just parsedInt
 
-parseSumOrProdOrInt :: [String] -> Maybe (Aexp, [String])
-parseSumOrProdOrInt tokens = 
-    parseProdOrInt tokens >>= \parsedInt ->
+parseAexp :: [String] -> Maybe (Aexp, [String])
+parseAexp tokens = 
+    parseMultiplyOrInteger tokens >>= \parsedInt ->
         case parsedInt of
             (expr1, operator : moreTokens) 
                 | operator `elem` ["+", "-"] -> 
-                    let nextParse = parseSumOrProdOrInt moreTokens
+                    let nextParse = parseAexp moreTokens
                         combine = if operator == "+" then AAdd else ASub
                     in nextParse >>= \(expr2, remainingTokens) -> Just (combine expr1 expr2, remainingTokens)
             _ -> Just parsedInt
 
-parseIntOrParentExpr :: [String] -> Maybe (Aexp, [String])
-parseIntOrParentExpr [] = Nothing
-parseIntOrParentExpr ("(" : restTokens) =
-    parseSumOrProdOrIntOrPar restTokens >>= handleParsedExpression
-    where
-        handleParsedExpression (expr, ")" : remainingTokens) = Just (expr, remainingTokens)
-        handleParsedExpression _ = Nothing
-parseIntOrParentExpr (token : remainingTokens) =
-    case readMaybe token :: Maybe Integer of
-        Just num -> Just (IntConst num, remainingTokens)
-        Nothing  -> Just (Var token, remainingTokens)
+parseIntegerOrParenthesizedExpr :: [String] -> Maybe (Aexp, [String])
+parseIntegerOrParenthesizedExpr tokens = case tokens of
+    [] -> Nothing
+    "(" : rest -> 
+        case parseArithmeticExpressions rest of
+            Just (expr, ")" : remaining) -> Just (expr, remaining)
+            _ -> Nothing
+    token : remaining ->
+        maybe (Just (Var token, remaining)) (\num -> Just (IntConst num, remaining)) (readMaybe token)
 
-parseProdOrIntOrPar :: [String] -> Maybe (Aexp, [String])
-parseProdOrIntOrPar tokens = 
-    parseIntOrParentExpr tokens >>= continueParsing
+parseAexpParethesis :: [String] -> Maybe (Aexp, [String])
+parseAexpParethesis tokens = 
+    parseIntegerOrParenthesizedExpr tokens >>= continueParsing
     where
         continueParsing (expr1, "*" : moreTokens) =
-            case parseProdOrIntOrPar moreTokens of
+            case parseAexpParethesis moreTokens of
                 Just (expr2, remainingTokens) -> Just (AMul expr1 expr2, remainingTokens)
                 Nothing -> Nothing
         continueParsing parsedResult = Just parsedResult
 
-parseSumOrProdOrIntOrPar :: [String] -> Maybe (Aexp, [String])
-parseSumOrProdOrIntOrPar tokens = 
-    parseProdOrIntOrPar tokens >>= continueParsing
+parseArithmeticExpressions :: [String] -> Maybe (Aexp, [String])
+parseArithmeticExpressions tokens = 
+    parseAexpParethesis tokens >>= continueParsing
     where
         continueParsing result@(expr1, operator : moreTokens)
             | operator `elem` ["+", "-"] =
-                parseSumOrProdOrIntOrPar moreTokens >>= \(expr2, remainingTokens) ->
+                parseArithmeticExpressions moreTokens >>= \(expr2, remainingTokens) ->
                     let newExpr = if operator == "+" then AAdd expr1 expr2 else ASub expr1 expr2
                     in Just (newExpr, remainingTokens)
             | otherwise = Just result
         continueParsing result = Just result
 
-parseLessOrEqOrTrueOrFalseOrParentOrArith :: [String] -> Maybe (Bexp, [String])
-parseLessOrEqOrTrueOrFalseOrParentOrArith tokens =
+parseBexp :: [String] -> Maybe (Bexp, [String])
+parseBexp tokens =
     case tokens of
         ("(":restTokens) ->
-            case parseAndandBoolEq restTokens of
+            case parseLogicalAnd restTokens of
                 Just (expression, ")":moreTokens) -> Just (expression, moreTokens)
                 _ -> Nothing
         ("True":remaining) -> Just (BTru, remaining)
         ("False":remaining) -> Just (BFals, remaining)
         other ->
-            case parseSumOrProdOrIntOrPar other of
+            case parseArithmeticExpressions other of
                 Just (leftExpr, "<=":restOfTokens) ->
-                    case parseSumOrProdOrIntOrPar restOfTokens of
+                    case parseArithmeticExpressions restOfTokens of
                         Just (rightExpr, remainingTokens) ->
                             Just (BLe leftExpr rightExpr, remainingTokens)
                         _ -> Nothing
                 Just (leftExpr, "==":restOfTokens) ->
-                    case parseSumOrProdOrIntOrPar restOfTokens of
+                    case parseArithmeticExpressions restOfTokens of
                         Just (rightExpr, remainingTokens) ->
                             Just (BEq leftExpr rightExpr, remainingTokens)
                         _ -> Nothing
                 _ -> Nothing
 
-parseNegAndLessAndEq :: [String] -> Maybe (Bexp, [String])
-parseNegAndLessAndEq tokens = 
+parseNegationAndComparison :: [String] -> Maybe (Bexp, [String])
+parseNegationAndComparison tokens = 
     case tokens of
         ("not":remainingTokens) ->
-            case parseLessOrEqOrTrueOrFalseOrParentOrArith remainingTokens of
+            case parseBexp remainingTokens of
                 Just (parsedExpr, restOfTokens) ->
                     Just (BNot parsedExpr, restOfTokens)
                 alternateResult -> alternateResult
-        _ -> parseLessOrEqOrTrueOrFalseOrParentOrArith tokens
+        _ -> parseBexp tokens
 
-parseBoolEqAndNeg :: [String] -> Maybe (Bexp, [String])
-parseBoolEqAndNeg inputTokens =
-  case parseNegAndLessAndEq inputTokens of
+parseEqualityAndNegation :: [String] -> Maybe (Bexp, [String])
+parseEqualityAndNegation inputTokens =
+  case parseNegationAndComparison inputTokens of
     Just (firstParsedExpression, "=" : remainingInput) ->
-      case parseBoolEqAndNeg remainingInput of
+      case parseEqualityAndNegation remainingInput of
         Just (secondParsedExpression, remainingAfterParse) ->
           Just (BBoolEq firstParsedExpression secondParsedExpression, remainingAfterParse)
         _ -> Nothing
     otherCase -> otherCase
 
 
-parseAndandBoolEq :: [String] -> Maybe (Bexp, [String])
-parseAndandBoolEq tokens = 
-  case parseBoolEqAndNeg tokens of
+parseLogicalAnd :: [String] -> Maybe (Bexp, [String])
+parseLogicalAnd tokens = 
+  case parseEqualityAndNegation tokens of
     Just (firstExpr, "and" : subsequentTokens) ->
-      case parseAndandBoolEq subsequentTokens of
+      case parseLogicalAnd subsequentTokens of
         Just (secondExpr, tokensLeft) ->
           Just (BAnd firstExpr secondExpr, tokensLeft)
         Nothing -> Nothing
@@ -397,13 +372,22 @@ incrementJust maybeVal = case maybeVal of
 parse :: String -> [Stm]
 parse str = parseStm (lexer str) []
 
--- To help you test your parser
 testParser :: String -> (String, String)
 testParser programCode = (stack2Str stack, state2Str state)
-  where (_,stack,state) = run(compile (parse programCode), createEmptyStack, createEmptyState)
+  where (_,stack,state) = run(compile(parse programCode), createEmptyStack, createEmptyState)
 
 main :: IO()
 main = do
+  print $ testAssembler [Push 10,Push 4,Push 3,Sub,Mult] == ("-10","") --correct
+  print $ testAssembler [Fals,Push 3,Tru,Store "var",Store "a", Store "someVar"] == ("","a=3,someVar=False,var=True") --correct
+  print $ testAssembler [Fals,Store "var",Fetch "var"] == ("False","var=False") --correct
+  print $ testAssembler [Push (-20),Tru,Fals] == ("False,True,-20","") --correct
+  print $ testAssembler [Push (-20),Tru,Tru,Neg] == ("False,True,-20","") --correct
+  print $ testAssembler [Push (-20),Tru,Tru,Neg,Equ] == ("False,-20","") --correct
+  print $ testAssembler [Push (-20),Push (-21), Le] == ("True","") --correct
+  print $ testAssembler [Push 5,Store "x",Push 1,Fetch "x",Sub,Store "x"] == ("","x=4") --correct
+  print $ testAssembler [Tru, Branch [Push 1, Push 4] [Push 2], Push 3] == ("3,4,1","") --correct
+  print $ testAssembler [Push 10,Store "i",Push 1,Store "fact",Loop [Push 1,Fetch "i",Equ,Neg] [Fetch "i",Fetch "fact",Mult,Store "fact",Push 1,Fetch "i",Sub,Store "i"]] == ("","fact=3628800,i=1") --correct
   print $ testParser "x := 5; x := x - 1;" == ("", "x=4")
   print $ testParser "x := 0 - 2;" == ("", "x=-2")
   print $ testParser "if (not True and 2 <= 5 = 3 == 4) then x :=1; else y := 2;" == ("", "y=2")
